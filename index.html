@@ -1469,13 +1469,31 @@
       // Tout le monde reçoit toutes les demandes : le calendrier d'équipe est identique pour la direction et les secrétaires.
       // (Les listes, soldes et compteurs des secrétaires restent filtrés sur leurs propres demandes dans l'affichage.)
       const scoped = (name) => collection(db, ...base, name);
+      // Repli : si les règles Firestore interdisent à une secrétaire de lire les demandes des autres,
+      // on retombe sur ses seules demandes (l'appli continue de fonctionner) et on prévient une fois.
+      let rulesWarned = false;
+      const listenAll = (name, handler) => {
+        let fallbackUnsub = null;
+        unsubscribers.push(onSnapshot(scoped(name), handler, (e) => {
+          console.error(e);
+          if (isAdmin) { onErr(e); return; }
+          if (!rulesWarned) {
+            rulesWarned = true;
+            showToast("Vous ne voyez que vos propres demandes : les droits Firestore doivent autoriser la lecture des demandes de toute l'équipe.", 'warning');
+          }
+          if (!fallbackUnsub) {
+            fallbackUnsub = onSnapshot(query(collection(db, ...base, name), where('userId', '==', uid)), handler, onErr);
+            unsubscribers.push(() => fallbackUnsub && fallbackUnsub());
+          }
+        }));
+      };
 
-      unsubscribers.push(onSnapshot(scoped('demandes_heures_sup'), (snapshot) => {
+      listenAll('demandes_heures_sup', (snapshot) => {
         state.overtimes = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         if (activeProfile) updateAllUI();
-      }, onErr));
+      });
 
-      unsubscribers.push(onSnapshot(scoped('demandes_recuperation'), (snapshot) => {
+      listenAll('demandes_recuperation', (snapshot) => {
         const all = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         state.recuperations = all.filter(x => !x.kind || x.kind === 'recup');
         newHoraires = all.filter(x => x.kind === 'horaire');
@@ -1484,7 +1502,7 @@
         state.ajustements = all.filter(x => x.kind === 'ajustement');
         state.horaires = [...newHoraires, ...legacyHoraires];
         if (activeProfile) updateAllUI();
-      }, onErr));
+      });
 
       // Changements d'horaire : erreur non bloquante (le reste de l'appli continue de fonctionner)
       let horaireWarned = false;
