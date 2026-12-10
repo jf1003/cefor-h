@@ -1504,16 +1504,6 @@
         if (activeProfile) updateAllUI();
       });
 
-      // Changements d'horaire : erreur non bloquante (le reste de l'appli continue de fonctionner)
-      let horaireWarned = false;
-      unsubscribers.push(onSnapshot(scoped('demandes_horaire'), (snapshot) => {
-        legacyHoraires = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        state.horaires = [...newHoraires, ...legacyHoraires];
-        if (activeProfile) updateAllUI();
-      }, (e) => {
-        // Ancienne collection : plus nécessaire (les horaires sont dans demandes_recuperation) — erreur ignorée
-        console.warn('demandes_horaire (ancienne collection) non lisible, ignorée.', e);
-      }));
     }
 
     // Création du compte d'authentification via une 2e instance (la session de la direction reste ouverte)
@@ -1678,6 +1668,17 @@
         calendarDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 
       calGrid.innerHTML = '';
+
+      // Diagnostic discret : combien de demandes de l'équipe sont chargées dans ce navigateur
+      let diag = document.getElementById('calDiag');
+      if (!diag) {
+        diag = document.createElement('p');
+        diag.id = 'calDiag';
+        diag.className = 'mt-2 text-[10px] text-slate-400';
+        calGrid.parentElement.parentElement.appendChild(diag);
+      }
+      const others = (arr) => arr.filter(x => activeProfile && x.userId !== activeProfile.id).length;
+      diag.innerText = `Chargé : ${state.recuperations.length} récup. (${others(state.recuperations)} d'autres personnes) · ${state.overtimes.length} heures sup (${others(state.overtimes)} d'autres personnes)`;
 
       const firstDay = new Date(year, month, 1);
       const lastDay = new Date(year, month + 1, 0);
